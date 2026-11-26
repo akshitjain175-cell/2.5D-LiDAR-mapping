@@ -14,9 +14,6 @@
  * Board in Arduino IDE: "NodeMCU 1.0 (ESP-12E Module)", Serial Monitor 115200.
  */
 
-#include <ESP8266WiFi.h>
-#include <ESP8266WebServer.h>
-#include <ESP8266mDNS.h>
 
 // ============================================================================
 // 1. SETTINGS - CHANGE THESE
