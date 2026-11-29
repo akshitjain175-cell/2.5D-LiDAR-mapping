@@ -391,6 +391,7 @@ class SemanticDetector:
         self.model_path = model_path
         self.conf_threshold = conf_threshold
         self.model = None
+        self._is_ultralytics = False
         self.hog = None
         self.backend_name = None
         self.tracker = MultiObjectTracker()
@@ -415,6 +416,7 @@ class SemanticDetector:
         try:
             from ultralytics import YOLO
             self.model = YOLO(self.model_path or "yolov8n.pt")
+            self._is_ultralytics = True
             self.backend_name = "yolov8n" if not self.model_path else "yolo-custom"
             return
         except Exception:
@@ -587,9 +589,10 @@ class SemanticDetector:
         dets = []
         if self.model is not None:
             try:
-                if self.backend_name.startswith("yolov8"):
+                if self._is_ultralytics:
                     results = self.model(frame_bgr, verbose=False,
-                                         conf=self.conf_threshold)
+                                         conf=self.conf_threshold,
+                                         imgsz=320)
                     for r in results:
                         for i in range(len(r.boxes)):
                             cls_id = int(r.boxes.cls[i].item())
@@ -629,7 +632,7 @@ class SemanticDetector:
             # NMS the tracker gives 2-3 IDs to one sitter ("taking me as too
             # many people"). Merge duplicates BEFORE the tracker sees them.
             dets = _nms_yolo(dets)
-        else:
+        elif self.model is None:
             dets = self._cv_cascade(frame_bgr)
 
         # Shape analysis + range band for every detection.

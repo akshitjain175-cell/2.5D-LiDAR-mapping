@@ -382,7 +382,9 @@ class SemanticVision {
                 if (msg.backend) this.backend = msg.backend;
                 if (msg.infer_ms !== undefined) this.inferMs = msg.infer_ms;
                 if (msg.fps) this.fps = msg.fps;
-                this._pending = false;
+this._pending = false;
+this._pendingUntil = 0;
+          
             } else if (msg.type === 'pong') {
                 if (msg.backend) this.backend = msg.backend;
                 this._pending = false;
