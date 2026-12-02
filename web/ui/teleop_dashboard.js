@@ -822,10 +822,19 @@ class UnifiedTeleopEngine {
 
         try {
             let stream = null;
+            // Prefer OBS Virtual Camera (ESP32-CAM feed) when it is present
+            let obsId = null;
+            try {
+                const probe = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                probe.getTracks().forEach(t => t.stop());
+                const devs = await navigator.mediaDevices.enumerateDevices();
+                const obs = devs.find(d => d.kind === 'videoinput' && /obs/i.test(d.label));
+                if (obs) obsId = obs.deviceId;
+            } catch (e) { /* fall back to the default camera */ }
             // Progressive constraint fallback
             try {
                 stream = await navigator.mediaDevices.getUserMedia({
-                    video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+                                          video: Object.assign({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, obsId ? { deviceId: { exact: obsId } } : {}),
                     audio: false
                 });
             } catch (errConstraint) {
