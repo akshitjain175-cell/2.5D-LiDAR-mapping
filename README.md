@@ -189,8 +189,15 @@ When running the interactive teleoperation interface, the vehicle and cameras ca
 
 ---
 
+### Step 1: Clone the Repository
+```bash
+git clone https://github.com/Kkushak16/Foveated-2.5D-Semantic-Elevation-Mapping.git
+cd Foveated-2.5D-Semantic-Elevation-Mapping
+```
 
-### Step 1: Instant Web Simulation (No Heavy Dependencies)
+---
+
+### Step 2: Instant Web Simulation (No Heavy Dependencies)
 You can immediately launch and explore the 3D world simulation and telemetry dashboard using any local static server:
 
 #### Option A: Using Node.js
@@ -208,7 +215,7 @@ Then open your browser and navigate to:
 
 ---
 
-### Step 2: Python Machine Learning & Vision Environment
+### Step 3: Python Machine Learning & Vision Environment
 For running the YOLO semantic detector, WebSocket telemetry bridge, and offline evaluation pipeline:
 
 **Linux / macOS:**
@@ -238,7 +245,7 @@ python python/yolo_vision_server.py --port 8765 --conf 0.45
 
 ---
 
-### Step 3: Build the High-Performance C++ / CUDA Core
+### Step 4: Build the High-Performance C++ / CUDA Core
 The build system uses CMake. If `nvcc` is detected on your system, CUDA SIMT projection kernels are compiled automatically; otherwise, the native multi-threaded C++17 CPU fallback is built:
 
 ```bash
@@ -254,7 +261,7 @@ ctest --output-on-failure
 
 ---
 
-### Step 4: ROS 2 Humble / Iron Workspace Setup
+### Step 5: ROS 2 Humble / Iron Workspace Setup
 If you are running the system inside an autonomous vehicle software stack with ROS 2:
 
 ```bash
@@ -422,7 +429,20 @@ python python/run_offline_pipeline.py --scan my_dataset/000000.bin
 
 ---
 
-### 6. 🤖 Waveshare 4WD Wave Rover & Arduino Uno Q Hardware Teleoperation
+### 6. 🛡️ Autonomy on the 3 Rings: ADAS, GPS Missions & Place Memory
+
+Every drive command, manual or autonomous, now passes the **RingGuardian**. It brakes automatically in Ring 0, caps speed in Ring 1 and warns in Ring 2, using time-to-collision. The rover can also follow GPS waypoints set on the website map and remember the places it has visited. Full design: [`07_autonomy_adas_gps_memory.md`](07_autonomy_adas_gps_memory.md).
+
+```bash
+python python/waverover_bridge.py --board esp32            # Wave Rover, factory ESP32 firmware, USB
+python python/waverover_bridge.py --board arduino-uno-q    # Uno Q / Arduino with arduino/wave_rover_controller
+python python/waverover_bridge.py --board esp32 --port /dev/serial0 --lidar /dev/ttyUSB1 --gps /dev/ttyACM0   # on a Raspberry Pi
+python -m unittest discover -s tests -v                    # autonomy + ring-buffer tests
+```
+
+On a Pi or another computer on your network, open `http://<bridge-ip>:8081/`. The bridge serves the dashboard itself, because the public HTTPS site cannot call a plain-HTTP address on your network.
+
+### 7. 🤖 Waveshare 4WD Wave Rover & Arduino Uno Q Hardware Teleoperation
 
 The platform features end-to-end integration with the **Waveshare 4WD Wave Rover** robotics chassis and the **Arduino Uno Q** dual-core edge compute board:
 
@@ -563,12 +583,12 @@ If you use this foveated 2.5D mapping architecture or camera gating algorithms i
 
 ```bibtex
 @misc{foveated_elevation_mapping_2026,
-  author = {Akshit Jain},
-  title = { 2.5D LiDAR Mapping for Autonomous Vehicle Perception},
+  author = {Kushak},
+  title = {Foveated 2.5D Semantic Elevation Mapping for Autonomous Vehicle Perception},
   year = {2026},
   publisher = {GitHub},
   journal = {GitHub repository},
-  howpublished = {\url{https://github.com/akshitjain175-cell/2.5D-LiDAR-mapping}}
+  howpublished = {\url{https://github.com/Kkushak16/Foveated-2.5D-Semantic-Elevation-Mapping}}
 }
 ```
 

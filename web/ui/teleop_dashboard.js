@@ -290,7 +290,7 @@ class SemanticVision {
         this._pendingUntil = 0;
         this._lastSentAt = 0;
         this._sendIntervalMs = 140;    // ~7 FPS upstream (keeps frames small for YOLO)
-        this._reconnectMs = 4000;
+        this._reconnectMs = 4000;      // grows to 60 s while no local YOLO server runs
         this._reconnectTimer = null;
         // Local (offline) cascade state: browser-only semantic fallback so a
         // STILL person/photo is still tracked even with no Python server.
@@ -317,6 +317,7 @@ class SemanticVision {
         this.ws.binaryType = 'arraybuffer';
         this.ws.onopen = () => {
             this.status = 'online';
+            this._reconnectMs = 4000;
             this._sendText({ cmd: 'ping' });
         };
         this.ws.onmessage = (ev) => this._onMessage(ev);
@@ -337,6 +338,7 @@ class SemanticVision {
             this._reconnectTimer = null;
             if (this.status !== 'online') this.connect();
         }, this._reconnectMs);
+        this._reconnectMs = Math.min(60000, this._reconnectMs * 2);
     }
 
     _sendText(obj) {
@@ -382,9 +384,7 @@ class SemanticVision {
                 if (msg.backend) this.backend = msg.backend;
                 if (msg.infer_ms !== undefined) this.inferMs = msg.infer_ms;
                 if (msg.fps) this.fps = msg.fps;
-this._pending = false;
-this._pendingUntil = 0;
-          
+                this._pending = false;
             } else if (msg.type === 'pong') {
                 if (msg.backend) this.backend = msg.backend;
                 this._pending = false;
@@ -822,19 +822,10 @@ class UnifiedTeleopEngine {
 
         try {
             let stream = null;
-            // Prefer OBS Virtual Camera (ESP32-CAM feed) when it is present
-            let obsId = null;
-            try {
-                const probe = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-                probe.getTracks().forEach(t => t.stop());
-                const devs = await navigator.mediaDevices.enumerateDevices();
-                const obs = devs.find(d => d.kind === 'videoinput' && /obs/i.test(d.label));
-                if (obs) obsId = obs.deviceId;
-            } catch (e) { /* fall back to the default camera */ }
             // Progressive constraint fallback
             try {
                 stream = await navigator.mediaDevices.getUserMedia({
-                                          video: Object.assign({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, obsId ? { deviceId: { exact: obsId } } : {}),
+                    video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
                     audio: false
                 });
             } catch (errConstraint) {
@@ -907,7 +898,7 @@ class UnifiedTeleopEngine {
             // `keepalive` lets the force-stop outlive a page navigation/close,
             // otherwise the browser cancels it on unload and the rover webcam
             // stays open until the bridge is restarted.
-            fetch('/api/rover/camera/stop', { method: 'POST', keepalive: true, signal: AbortSignal.timeout(1000) }).catch(() => {});
+            relFetch('/api/rover/camera/stop', { method: 'POST', keepalive: true, signal: AbortSignal.timeout(1000) }).catch(() => {});
         } catch (_) {}
     }
 
@@ -968,7 +959,7 @@ class UnifiedTeleopEngine {
         } else {
             this.releaseRoverCameraStream();
             try {
-                fetch('/api/rover/camera/stop', { method: 'POST', signal: AbortSignal.timeout(1000) }).catch(() => {});
+                relFetch('/api/rover/camera/stop', { method: 'POST', signal: AbortSignal.timeout(1000) }).catch(() => {});
             } catch (_) {}
 
             if (source === 'synthetic' && this.viewMode === 'sim3d') {
@@ -1129,7 +1120,12 @@ class UnifiedTeleopEngine {
             }
             this._lastFrameTime = timestamp;
 
-            if (this.isRunning) {
+            // Only simulate/render while the dashboard is actually on screen. Running
+            // the 3D city + sensor sim behind the landing page cost ~70 s of main-thread
+            // time during page load (Lighthouse TBT 21 s).
+            if (!this._dashEl) this._dashEl = document.getElementById('dashboard-view');
+            const onScreen = !document.hidden && this._dashEl && this._dashEl.classList.contains('active');
+            if (this.isRunning && onScreen) {
                 this.update();
                 const t0 = performance.now();
                 this.render();
@@ -1330,7 +1326,7 @@ class UnifiedTeleopEngine {
             return;
         }
         if (!throttled) {
-            this._updateYoloHud(sv.lastObjects.length ? (sv.backend || 'yolo') : sv.backend || 'browser-cascade', sv, w, h);
+            this._updateYoloHud(this.lastSemanticBackend || (sv.status === 'online' ? (sv.backend || 'yolo') : 'browser-cascade'), sv, w, h);
             return;
         }
 
@@ -1341,8 +1337,19 @@ class UnifiedTeleopEngine {
             objects = sv.lastObjects;
             backend = sv.backend || 'yolo';
         } else {
-            objects = sv.analyzeLocal(imgData.data, sendW, sendH);
-            backend = 'browser-cascade';
+            // No local YOLO server: real in-browser detector (MediaPipe EfficientDet,
+            // 80 COCO classes incl. car/truck/bus/person/bicycle/chair). The old
+            // colour cascade is only used while that model loads or if it can't load.
+            const bd = window.BrowserObjectDetector;
+            if (bd && bd.status === 'idle') bd.load();
+            if (bd && bd.status === 'ready') {
+                objects = bd.detect(this.semOffscreen, sendW, sendH);
+                backend = 'mediapipe';
+                sv.inferMs = bd.inferMs;
+            } else {
+                objects = sv.analyzeLocal(imgData.data, sendW, sendH);
+                backend = 'browser-cascade';
+            }
         }
 
         // Map send-frame (unmirrored) detections to the MIRRORED display canvas.
@@ -1382,7 +1389,7 @@ class UnifiedTeleopEngine {
         const sv = this.semanticVision;
         const tryConnect = () => {
             try {
-                fetch('yolo-status.json', { cache: 'no-store' })
+                fetch('yolo_status.json', { cache: 'no-store' })
                     .then(r => { if (!r.ok) throw new Error('no-status'); return r.json(); })
                     .then(st => {
                         if (st && typeof st.endpoint === 'string' && st.endpoint.length) {
@@ -1422,7 +1429,11 @@ class UnifiedTeleopEngine {
         if (el) {
             let txt;
             if (backend === 'browser-cascade') {
-                txt = `🧠 Vision: ${count} obj • browser fallback (YOLO offline)`;
+                const bd = window.BrowserObjectDetector;
+                const why = bd && bd.status === 'loading' ? 'loading AI model…' : 'heuristic fallback';
+                txt = `🧠 Vision: ${count} obj • ${why}`;
+            } else if (backend === 'mediapipe') {
+                txt = `🧠 In-browser AI: ${count} obj • ${Math.round(sv.inferMs || 0)}ms`;
             } else {
                 txt = `🧠 YOLO: ${backend || '…'} • ${count} obj • ${Math.round(sv.inferMs || 0)}ms`;
             }
@@ -2952,12 +2963,24 @@ class UnifiedTeleopEngine {
 let engineInstance = null;
 let heroAnimationId = null;
 
+// Building the engine also builds the whole Three.js city simulator, which is
+// a ~1 s main-thread task. Do it only when the user opens the dashboard or the
+// hardware view, so the landing page stays light.
+function ensureEngine() {
+    if (!engineInstance) {
+        engineInstance = new UnifiedTeleopEngine();
+        // showPageView() and the pagehide handler below both live outside this
+        // binding's reach — a bare top-level `let` is only script-scoped, so it must
+        // be published on `window` for them to be able to stop the dashboard camera.
+        window.engineInstance = engineInstance;
+    }
+    return engineInstance;
+}
+window.ensureEngine = ensureEngine;
+
 window.addEventListener('DOMContentLoaded', () => {
-    engineInstance = new UnifiedTeleopEngine();
-    // showPageView() and the pagehide handler below both live outside this
-    // binding's reach — a bare top-level `let` is only script-scoped, so it must
-    // be published on `window` for them to be able to stop the dashboard camera.
-    window.engineInstance = engineInstance;
+    // Built on first visit to the dashboard / hardware view (see showPageView).
+    if (/^#(dashboard|hardware)$/.test(location.hash)) ensureEngine();
     initHeroPreviewCanvas();
 
     // Wire all [data-scroll-to] anchors (nav + hero buttons). Works from both
@@ -2971,7 +2994,17 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+// Menu link "GPS & ADAS": the mission map lives in Connect Hardware → step 3.
+function openGpsPanel() {
+    showPageView('hardware');
+    if (typeof window.hwGoToStep === 'function') window.hwGoToStep(3);
+    setTimeout(() => document.getElementById('ap-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+    try { history.replaceState(null, '', '#gps'); } catch (e) { /* noop */ }
+}
+window.openGpsPanel = openGpsPanel;
+
 function showPageView(viewId) {
+    if (viewId === 'dashboard' || viewId === 'hardware') ensureEngine();
     document.querySelectorAll('.page-view').forEach(view => view.classList.remove('active'));
 
     // If leaving hardware view, immediately stop hardware camera stream
@@ -3391,7 +3424,8 @@ window.switchCodeTab = switchCodeTab;
         if (!badge || !text) return;
 
         try {
-            const res = await fetch('/api/platform');
+            if (window.BridgeAPI && window.BridgeAPI.sameOrigin) throw new Error('bridge has no /api/platform');
+            const res = await relFetch('/api/platform');
             if (!res.ok) throw new Error('API unavailable');
             const data = await res.json();
 
@@ -3409,10 +3443,15 @@ window.switchCodeTab = switchCodeTab;
     }
 
     // --- Telemetry card updates ---
+    let telemetryFails = 0;
     async function pollTelemetry() {
+        // /api/telemetry only exists behind web/server/websocket_bridge.js; stop asking
+        // after a few misses instead of producing a 404 every 3 s.
+        if (telemetryFails >= 3 || document.hidden || (window.BridgeAPI && window.BridgeAPI.sameOrigin)) return;
         try {
-            const res = await fetch('/api/telemetry');
-            if (!res.ok) return;
+            const res = await relFetch('/api/telemetry');
+            if (!res.ok) { telemetryFails++; return; }
+            telemetryFails = 0;
             const m = await res.json();
 
             // GPU Utilization
@@ -3487,6 +3526,7 @@ window.switchCodeTab = switchCodeTab;
 
         } catch (e) {
             // API not available — telemetry cards stay in "awaiting" state
+            telemetryFails++;
         }
     }
 
@@ -3525,7 +3565,7 @@ window.switchCodeTab = switchCodeTab;
 
         try {
             // Dispatch to Wave Rover Python Bridge (Port 8081)
-            await fetch('http://localhost:8081/api/rover/autopilot', {
+            await fetch((window.BridgeAPI ? window.BridgeAPI.base() : 'http://localhost:8081') + '/api/rover/autopilot', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ enabled: qwenAutopilotActive })
@@ -3536,8 +3576,14 @@ window.switchCodeTab = switchCodeTab;
     };
 
     async function pollQwenStatus() {
+        const B = window.BridgeAPI;
+        // Only poll while a view that shows it is open, and back off while no bridge runs.
+        const anyView = document.getElementById('dashboard-view')?.classList.contains('active')
+            || document.getElementById('hardware-view')?.classList.contains('active');
+        if (!anyView || document.hidden || (B && !B.canTry('qwen'))) return;
         try {
-            const res = await fetch('http://localhost:8081/api/rover/autopilot');
+            const res = B ? await B.call('/api/rover/autopilot', {}, 'qwen')
+                          : await fetch('http://localhost:8081/api/rover/autopilot');
             if (!res.ok) return;
             const data = await res.json();
             
@@ -3578,9 +3624,11 @@ window.switchCodeTab = switchCodeTab;
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-        detectPlatform();
+        (window.BridgeAPI ? window.BridgeAPI.ready : Promise.resolve()).then(detectPlatform);
         const initialHash = window.location.hash.replace(/^#/, '');
-        if (initialHash === 'hardware') {
+        if (initialHash === 'gps') {
+            openGpsPanel();
+        } else if (initialHash === 'hardware') {
             showPageView('hardware');
         } else if (initialHash === 'dashboard') {
             showPageView('dashboard');

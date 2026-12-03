@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://foveated-lidar-perception.vercel.app/sitemap.xml
