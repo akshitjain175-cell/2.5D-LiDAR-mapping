@@ -139,7 +139,7 @@ class VisionServer:
             "objects": objs,
         }
 
-    async def run(self):
+     run(self):
         if websockets is None:
             print("[ERROR] the 'websockets' package is required. "
                   "pip install websockets", file=sys.stderr)
@@ -148,9 +148,10 @@ class VisionServer:
         async def handler(ws):
             try:
                 await self.handle(ws)
-            except Exception:
-                pass
-
+                        except Exception:
+                import traceback
+                traceback.print_exc()
+async def
         async with websockets.serve(handler, "127.0.0.1", self.port,
                                     max_queue=16, ping_interval=20,
                                     ping_timeout=20, close_timeout=10):

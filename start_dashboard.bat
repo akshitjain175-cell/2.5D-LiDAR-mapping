@@ -17,7 +17,7 @@ if not exist "web\ui" (
     exit /b
 )
 
-start "ML Server" cmd /k ".venv\Scripts\python.exe python\yolo_vision_server.py --port 8090 --conf 0.45 --weights yolov8n.pt"
+start "ML Server" cmd /k ".venv\Scripts\python.exe python\yolo_vision_server.py --port 8090 --conf 0.30 --weights yolov8s.pt"
 start "Website" cmd /k ".venv\Scripts\python.exe -m http.server 8080 --directory web\ui"
 
 timeout /t 8 /nobreak >nul
