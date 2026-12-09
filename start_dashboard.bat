@@ -21,5 +21,5 @@ start "ML Server" cmd /k ".venv\Scripts\python.exe python\yolo_vision_server.py 
 start "Website" cmd /k ".venv\Scripts\python.exe -m http.server 8080 --directory web\ui"
 
 timeout /t 8 /nobreak >nul
-start "" "http://localhost:8080/?cam=laptop#dashboard"
+start "" "http://localhost:8080/#dashboard"
 exit
