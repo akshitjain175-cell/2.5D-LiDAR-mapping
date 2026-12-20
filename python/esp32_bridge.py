@@ -7,8 +7,8 @@ def get_esp32_url():
         with open("esp32_ip.txt") as f:
             ip = f.read().strip()
     except FileNotFoundError:
-        ip = "172.27.211.116"
-    return f"http://{ip}:81/stream"
+        ip = "10.210.85.227"
+    return f"http://{ip}:8080/video"
 
 ESP32_URL = get_esp32_url()
 
@@ -45,10 +45,10 @@ def get_esp_ip():
         with open("esp32_ip.txt") as f:
             return f.read().strip()
     except FileNotFoundError:
-        return "172.27.211.116"   # fallback if the file is missing
+        return "10.210.85.227"   # fallback if the file is missing
 
 ESP_IP = get_esp_ip()
-STREAM_URL = f"http://{ESP_IP}:81/stream"
+STREAM_URL = f"http://{ESP_IP}:8080/video"
 PORT = 8091
 
 app = Flask(__name__)

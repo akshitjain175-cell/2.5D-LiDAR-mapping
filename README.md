@@ -9,6 +9,15 @@
 [![ROS 2](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Iron-orange.svg)](https://docs.ros.org/en/humble/)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 
+## 🎬 Project Demo
+
+Watch a short demo of the project in action:
+
+<!-- Replace the next line with the video link GitHub gives you after you drag-and-drop demo video into the editor -->
+PASTE_VIDEO_LINK_HERE
+
+---
+
 A high-throughput, multi-sensor perception pipeline that converts dense, noisy 3D LiDAR point clouds and camera video feeds into an **adaptive 2.5D semantic elevation grid** in real time. 
 
 Inspired by **human foveated vision**, the system allocates maximum compute and resolution to the immediate driving corridor while progressively downsampling distant space — slashing memory consumption by **~82%** and GPU inference overhead by **~79%**. Includes a rich **WebGL 3D World Simulator** featuring autonomous pure-pursuit driving, 2nd-order suspension physics with dynamic body roll, continuous traffic loops, and dual-sensor teleoperation.
