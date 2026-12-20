@@ -14,7 +14,7 @@
 Watch a short demo of the project in action:
 
 <!-- Replace the next line with the video link GitHub gives you after you drag-and-drop demo video into the editor -->
-PASTE_VIDEO_LINK_HERE
+[PASTE_VIDEO_LINK_HERE](https://github.com/user-attachments/assets/23be5df7-1b14-4b88-9e34-f90475358a21)
 
 ---
 
